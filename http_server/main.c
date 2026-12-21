@@ -80,6 +80,9 @@ int start_server(int port) {
 	return 0;
 }
 
+/*
+   next, write logic to handle multiple clients connecting to the server
+*/
 void handle_client(int client_socket);
 
 int main() {
