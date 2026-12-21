@@ -7,6 +7,25 @@
 #include <unistd.h>
 #include "../general.h"
 
+typedef struct {
+	char method[16];
+	char path[256];
+	char version[16];
+} message_packet;
+
+typedef struct {
+	char method[16];
+	char path[256];
+	char version[16];
+} HttpRequest;
+
+typedef struct {
+	char method[16];
+	char path[256];
+} client_addr;
+
+void handle_client(int client_socket);
+
 int start_server(int port) {
 	struct sockaddr_in addr;
 	socklen_t addrlen = sizeof(addr);
@@ -43,6 +62,7 @@ int start_server(int port) {
 		perror("Listen error");
 		exit(EXIT_FAILURE);
 	}
+
 	while (1) {
 		struct sockaddr_in client_addr;
 		socklen_t client_len = sizeof(client_addr);
@@ -54,26 +74,7 @@ int start_server(int port) {
 			continue;
 		}
 
-		// read the contents from the socket into the buffer, subtracting 1 for the null terminator
-		char buffer[1024] = {0};
-		ssize_t contents = read(new_socket, buffer, sizeof(buffer) - 1);
-		if (contents <= 0) {
-			close(new_socket);
-			exit(EXIT_FAILURE);
-		}
-		buffer[contents] = '\0';
-		printf("%s\n", buffer);
-
-		const char* response =
-			"HTTP/1.1 200 OK\r\n"
-			"Content-Type: text/plain\r\n"
-			"Content-Length: 13\r\n"
-			"Connection: close\r\n"
-			"\r\n"
-			"Hello, world!";
-
-		send(new_socket, response, strlen(response), 0);
-		close(new_socket);
+		handle_client(new_socket);
 	}
 
 	close(serv_sock);
@@ -83,7 +84,40 @@ int start_server(int port) {
 /*
    next, write logic to handle multiple clients connecting to the server
 */
-void handle_client(int client_socket);
+void handle_client(int client_socket) {
+	// read the contents from the socket into the buffer, subtracting 1 for the null terminator
+	char buffer[1024] = {0};
+	ssize_t contents = read(client_socket, buffer, sizeof(buffer) - 1);
+	if (contents <= 0) {
+		close(client_socket);
+		exit(EXIT_FAILURE);
+	}
+	buffer[contents] = '\0';
+
+	// parse buffer into req.method and req.path
+	HttpRequest req = {0};
+	if (sscanf(buffer, "%15s %255s %15s", req.method, req.path, req.version) ==
+		3) {
+		;
+	}
+
+	// build the packet struct to send back to the server
+	const char* body =
+		"Hello, world!\n"
+		"Possible?";
+	char response[1024];
+	int response_len = snprintf(response, sizeof(response),
+								"HTTP/1.1 200 OK\r\n"
+								"Content-Type: text/plain\r\n"
+								"Content-Length: %zu\r\n"
+								"Connection: close\r\n"
+								"\r\n"
+								"%s",
+								strlen(body), body);
+
+	send(client_socket, response, response_len, 0);
+	close(client_socket);
+}
 
 int main() {
 	start_server(8080);
